@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graph Builder</title>
+  <style>
+    :root {
+      --ink: #1f2933;
+      --muted: #607080;
+      --line: #cfd6df;
+      --panel: #f6f7f9;
+      --accent: #2f6fed;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--ink);
+      background: #fff;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: minmax(360px, 1fr) 390px;
+      min-height: 100vh;
+    }
+
+    .stage {
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background: #fff;
+    }
+
+    .graph-wrap {
+      width: min(780px, 100%);
+      aspect-ratio: 1 / 1;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .sidebar {
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+      padding: 20px;
+      overflow: auto;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0 0 18px;
+    }
+
+    fieldset {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      margin: 0 0 14px;
+      background: #fff;
+    }
+
+    legend {
+      padding: 0 6px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    input, select, textarea, button { font: inherit; }
+
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #b8c2cf;
+      border-radius: 6px;
+      padding: 8px 9px;
+      color: var(--ink);
+      background: #fff;
+    }
+
+    textarea {
+      min-height: 108px;
+      resize: vertical;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13px;
+    }
+
+    button {
+      border: 1px solid #9aa7b6;
+      border-radius: 6px;
+      padding: 9px 10px;
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    button.primary {
+      color: #fff;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    button.danger {
+      color: #b42318;
+      border-color: #e1aaa4;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .curve-list {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .curve-item {
+      display: grid;
+      grid-template-columns: 20px 1fr auto;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      text-align: left;
+    }
+
+    .curve-item.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(47, 111, 237, .16);
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, .2);
+    }
+
+    .hint {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <div class="graph-wrap">
+        <svg id="graph" viewBox="0 0 720 720" role="img" aria-label="Editable graph">
+          <defs>
+            <clipPath id="plotClip"><rect id="clipRect"></rect></clipPath>
+          </defs>
+          <rect width="720" height="720" fill="#fff"></rect>
+          <g id="grid"></g>
+          <g id="axes"></g>
+          <g id="curves" clip-path="url(#plotClip)"></g>
+          <g id="points"></g>
+          <g id="legendGroup"></g>
+          <text id="titleText" text-anchor="middle" font-size="24" font-weight="700" fill="#111827"></text>
+          <text id="xLabelText" text-anchor="middle" font-size="20" fill="#111827"></text>
+          <text id="yLabelText" text-anchor="middle" font-size="20" fill="#111827"></text>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <h1>Graph Builder</h1>
+
+      <fieldset>
+        <legend>Labels</legend>
+        <label>Title
+          <input id="title" value="">
+        </label>
+        <label>X axis label
+          <input id="xLabel" value="temperature / deg C">
+        </label>
+        <label>Y axis label
+          <input id="yLabel" value="enzyme activity / %">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Axis</legend>
+        <div class="row">
+          <label>X min
+            <input id="xMin" type="number" value="4" step="0.1">
+          </label>
+          <label>X max
+            <input id="xMax" type="number" value="8" step="0.1">
+          </label>
+        </div>
+        <div class="row">
+          <label>Y min
+            <input id="yMin" type="number" value="0" step="0.1">
+          </label>
+          <label>Y max
+            <input id="yMax" type="number" value="6" step="0.1">
+          </label>
+        </div>
+        <div class="row">
+          <label>Major grid
+            <input id="majorGrid" type="number" value="1" step="0.1" min="0.1">
+          </label>
+          <label>Minor divisions
+            <input id="minorDiv" type="number" value="5" step="1" min="1">
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Curves</legend>
+        <div id="curveList" class="curve-list"></div>
+        <div class="actions">
+          <button id="addCurve" class="primary">Add curve</button>
+          <button id="removeCurve" class="danger">Remove curve</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Selected Curve</legend>
+        <label>Name
+          <input id="curveName">
+        </label>
+        <div class="row">
+          <label>Style
+            <select id="curveStyle">
+              <option value="smooth">Smooth</option>
+              <option value="straight">Straight lines</option>
+            </select>
+          </label>
+          <label>Line pattern
+            <select id="linePattern">
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+              <option value="dashdot">Dash-dot</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Line thickness
+            <input id="lineWidth" type="number" value="4" min="1" max="12" step="1">
+          </label>
+          <label>Line color
+            <input id="lineColor" type="color" value="#242424">
+          </label>
+        </div>
+        <label>Curve drag strength
+          <input id="warpStrength" type="range" value="1.6" min="0.3" max="4" step="0.1">
+        </label>
+        <label>One point per line: x,y
+          <textarea id="data"></textarea>
+        </label>
+        <label>Points to add
+          <input id="pointsToAdd" type="number" value="10" min="1" step="1">
+        </label>
+        <div class="actions">
+          <button id="applyData" class="primary">Update curve</button>
+          <button id="addPoint">Add point</button>
+        </div>
+        <button id="addManyPoints">Add many points</button>
+        <p class="hint">Paste as many x,y rows as you need, double-click the graph to add a point there, or use Add many points for smoother reshaping.</p>
+      </fieldset>
+
+      <div class="actions">
+        <button id="copySvg">Copy SVG</button>
+        <button id="downloadSvg">Download SVG</button>
+      </div>
+      <p class="hint">This is a single HTML file. Host index.html on GitHub Pages, Netlify, Vercel, or any static website host so anyone can open it from another PC.</p>
+    </aside>
+  </main>
+
+  <script>
+    const svg = document.getElementById('graph');
+    const grid = document.getElementById('grid');
+    const axes = document.getElementById('axes');
+    const curvesGroup = document.getElementById('curves');
+    const pointsGroup = document.getElementById('points');
+    const legendGroup = document.getElementById('legendGroup');
+    const clipRect = document.getElementById('clipRect');
+    const curveList = document.getElementById('curveList');
+
+    const inputs = {
+      title: document.getElementById('title'),
+      xLabel: document.getElementById('xLabel'),
+      yLabel: document.getElementById('yLabel'),
+      xMin: document.getElementById('xMin'),
+      xMax: document.getElementById('xMax'),
+      yMin: document.getElementById('yMin'),
+      yMax: document.getElementById('yMax'),
+      majorGrid: document.getElementById('majorGrid'),
+      minorDiv: document.getElementById('minorDiv'),
+      curveName: document.getElementById('curveName'),
+      curveStyle: document.getElementById('curveStyle'),
+      linePattern: document.getElementById('linePattern'),
+      lineWidth: document.getElementById('lineWidth'),
+      lineColor: document.getElementById('lineColor'),
+      warpStrength: document.getElementById('warpStrength'),
+      pointsToAdd: document.getElementById('pointsToAdd'),
+      data: document.getElementById('data')
+    };
+
+    const margin = { left: 120, right: 44, top: 42, bottom: 110 };
+    const plot = {
+      x: margin.left,
+      y: margin.top,
+      w: 720 - margin.left - margin.right,
+      h: 720 - margin.top - margin.bottom
+    };
+
+    let activeCurve = 0;
+    let dragging = null;
+    let curves = [
+      {
+        name: 'Enzyme X',
+        color: '#242424',
+        width: 4,
+        pattern: 'solid',
+        warp: 1.6,
+        style: 'smooth',
+        points: [
+          { x: 4, y: 4 },
+          { x: 5, y: 1.5 },
+          { x: 6, y: 1 },
+          { x: 7, y: 2.5 },
+          { x: 8, y: 6 }
+        ]
+      },
+      {
+        name: 'Enzyme Y',
+        color: '#2f6fed',
+        width: 4,
+        pattern: 'dashed',
+        warp: 1.6,
+        style: 'smooth',
+        points: [
+          { x: 4, y: 1 },
+          { x: 5, y: 2 },
+          { x: 6, y: 3.7 },
+          { x: 7, y: 4.8 },
+          { x: 8, y: 5.5 }
+        ]
+      }
+    ];
+
+    function num(id, fallback) {
+      const value = Number(inputs[id].value);
+      return Number.isFinite(value) ? value : fallback;
+    }
+
+    function state() {
+      let xMin = num('xMin', 0);
+      let xMax = num('xMax', 10);
+      let yMin = num('yMin', 0);
+      let yMax = num('yMax', 10);
+      if (xMin === xMax) xMax = xMin + 1;
+      if (yMin === yMax) yMax = yMin + 1;
+      return {
+        xMin, xMax, yMin, yMax,
+        major: Math.max(0.0001, num('majorGrid', 1)),
+        minor: Math.max(1, Math.round(num('minorDiv', 5)))
+      };
+    }
+
+    function xScale(x, s = state()) {
+      return plot.x + ((x - s.xMin) / (s.xMax - s.xMin)) * plot.w;
+    }
+
+    function yScale(y, s = state()) {
+      return plot.y + plot.h - ((y - s.yMin) / (s.yMax - s.yMin)) * plot.h;
+    }
+
+    function xValue(px, s = state()) {
+      return s.xMin + ((px - plot.x) / plot.w) * (s.xMax - s.xMin);
+    }
+
+    function yValue(py, s = state()) {
+      return s.yMin + ((plot.y + plot.h - py) / plot.h) * (s.yMax - s.yMin);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function round(value) {
+      return Number(value.toFixed(3)).toString();
+    }
+
+    function el(name, attrs = {}) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      return node;
+    }
+
+    function tickValues(min, max, step) {
+      const values = [];
+      const start = Math.ceil(min / step) * step;
+      for (let v = start; v <= max + step * 0.001; v += step) values.push(Number(v.toFixed(8)));
+      return values;
+    }
+
+    function parsePoints() {
+      return inputs.data.value.split(/\n+/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => line.split(/[\s,]+/).map(Number))
+        .filter(pair => pair.length >= 2 && pair.every(Number.isFinite))
+        .map(pair => ({ x: pair[0], y: pair[1] }))
+        .sort((a, b) => a.x - b.x);
+    }
+
+    function interpolateY(curve, x, fallbackY) {
+      const pts = [...curve.points].sort((a, b) => a.x - b.x);
+      if (!pts.length) return fallbackY;
+      if (x <= pts[0].x) return pts[0].y;
+      if (x >= pts[pts.length - 1].x) return pts[pts.length - 1].y;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const left = pts[i];
+        const right = pts[i + 1];
+        if (x >= left.x && x <= right.x) {
+          const t = (x - left.x) / (right.x - left.x || 1);
+          return left.y + (right.y - left.y) * t;
+        }
+      }
+      return fallbackY;
+    }
+
+    function addPointAt(x, y) {
+      const s = state();
+      const curve = curves[activeCurve];
+      curve.points.push({
+        x: clamp(x, s.xMin, s.xMax),
+        y: clamp(y, s.yMin, s.yMax)
+      });
+      curve.points.sort((a, b) => a.x - b.x);
+      syncCurvePanel();
+      render();
+    }
+
+    function addEvenPoints(count) {
+      const s = state();
+      const curve = curves[activeCurve];
+      const total = Math.max(1, Math.round(count));
+      for (let i = 1; i <= total; i++) {
+        const x = s.xMin + (i / (total + 1)) * (s.xMax - s.xMin);
+        const y = interpolateY(curve, x, (s.yMin + s.yMax) / 2);
+        curve.points.push({ x, y });
+      }
+      curve.points.sort((a, b) => a.x - b.x);
+      syncCurvePanel();
+      render();
+    }
+
+    function syncCurvePanel() {
+      const curve = curves[activeCurve];
+      inputs.curveName.value = curve.name;
+      inputs.curveStyle.value = curve.style;
+      inputs.linePattern.value = curve.pattern || 'solid';
+      inputs.lineWidth.value = curve.width;
+      inputs.lineColor.value = curve.color;
+      inputs.warpStrength.value = curve.warp || 1.6;
+      inputs.data.value = curve.points.map(p => `${round(p.x)},${round(p.y)}`).join('\n');
+    }
+
+    function updateSelectedCurve() {
+      const curve = curves[activeCurve];
+      curve.name = inputs.curveName.value || `Curve ${activeCurve + 1}`;
+      curve.style = inputs.curveStyle.value;
+      curve.pattern = inputs.linePattern.value;
+      curve.width = Math.max(1, Number(inputs.lineWidth.value) || 4);
+      curve.color = inputs.lineColor.value;
+      curve.warp = Number(inputs.warpStrength.value) || 1.6;
+      curve.points = parsePoints();
+      render();
+    }
+
+    function linePath(curve, s) {
+      if (!curve.points.length) return '';
+      const pts = curve.points.map(p => [xScale(p.x, s), yScale(p.y, s)]);
+      if (curve.style === 'straight' || pts.length < 3) {
+        return pts.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ');
+      }
+      let d = `M ${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[i + 2] || p2;
+        const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+        const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+        const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2[0]} ${p2[1]}`;
+      }
+      return d;
+    }
+
+    function dashArray(curve) {
+      const width = Math.max(1, Number(curve.width) || 4);
+      if (curve.pattern === 'dashed') return `${width * 3} ${width * 2}`;
+      if (curve.pattern === 'dotted') return `0 ${width * 2}`;
+      if (curve.pattern === 'dashdot') return `${width * 3} ${width * 1.5} 0 ${width * 1.5}`;
+      return '';
+    }
+
+    function renderGrid(s) {
+      grid.replaceChildren();
+      const minorStep = s.major / s.minor;
+      for (const x of tickValues(s.xMin, s.xMax, minorStep)) {
+        grid.append(el('line', { x1: xScale(x, s), y1: plot.y, x2: xScale(x, s), y2: plot.y + plot.h, stroke: '#c7cbd1', 'stroke-width': 1 }));
+      }
+      for (const y of tickValues(s.yMin, s.yMax, minorStep)) {
+        grid.append(el('line', { x1: plot.x, y1: yScale(y, s), x2: plot.x + plot.w, y2: yScale(y, s), stroke: '#c7cbd1', 'stroke-width': 1 }));
+      }
+      for (const x of tickValues(s.xMin, s.xMax, s.major)) {
+        grid.append(el('line', { x1: xScale(x, s), y1: plot.y, x2: xScale(x, s), y2: plot.y + plot.h, stroke: '#52575f', 'stroke-width': 1.8 }));
+      }
+      for (const y of tickValues(s.yMin, s.yMax, s.major)) {
+        grid.append(el('line', { x1: plot.x, y1: yScale(y, s), x2: plot.x + plot.w, y2: yScale(y, s), stroke: '#52575f', 'stroke-width': 1.8 }));
+      }
+    }
+
+    function renderAxes(s) {
+      axes.replaceChildren();
+      axes.append(el('rect', { x: plot.x, y: plot.y, width: plot.w, height: plot.h, fill: 'none', stroke: '#262626', 'stroke-width': 3 }));
+      for (const x of tickValues(s.xMin, s.xMax, s.major)) {
+        const label = el('text', { x: xScale(x, s), y: plot.y + plot.h + 34, 'text-anchor': 'middle', 'font-size': 22, fill: '#111827' });
+        label.textContent = round(x);
+        axes.append(label);
+      }
+      for (const y of tickValues(s.yMin, s.yMax, s.major)) {
+        const label = el('text', { x: plot.x - 18, y: yScale(y, s) + 7, 'text-anchor': 'end', 'font-size': 22, fill: '#111827' });
+        label.textContent = round(y);
+        axes.append(label);
+      }
+    }
+
+    function renderCurveList() {
+      curveList.replaceChildren();
+      curves.forEach((curve, index) => {
+        const button = document.createElement('button');
+        button.className = `curve-item${index === activeCurve ? ' active' : ''}`;
+        button.type = 'button';
+        button.innerHTML = `<span class="swatch" style="background:${curve.color}"></span><span>${curve.name}</span><span>${curve.points.length} pts</span>`;
+        button.addEventListener('click', () => {
+          activeCurve = index;
+          syncCurvePanel();
+          render();
+        });
+        curveList.append(button);
+      });
+    }
+
+    function renderCurves(s) {
+      curvesGroup.replaceChildren();
+      curves.forEach((curve, curveIndex) => {
+        const visible = el('path', {
+          d: linePath(curve, s),
+          fill: 'none',
+          stroke: curve.color,
+          'stroke-width': curveIndex === activeCurve ? Number(curve.width) + 1 : curve.width,
+          'stroke-dasharray': dashArray(curve),
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        });
+        const hit = el('path', {
+          d: linePath(curve, s),
+          fill: 'none',
+          stroke: 'transparent',
+          'stroke-width': 34,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'pointer-events': 'stroke'
+        });
+        hit.style.cursor = 'grab';
+        hit.addEventListener('pointerdown', event => {
+          activeCurve = curveIndex;
+          syncCurvePanel();
+          const pt = svg.createSVGPoint();
+          pt.x = event.clientX;
+          pt.y = event.clientY;
+          const cursor = pt.matrixTransform(svg.getScreenCTM().inverse());
+          dragging = {
+            type: 'curve',
+            curveIndex,
+            startX: xValue(cursor.x, s),
+            startY: yValue(cursor.y, s),
+            original: curve.points.map(p => ({ x: p.x, y: p.y }))
+          };
+          hit.style.cursor = 'grabbing';
+        });
+        curvesGroup.append(visible, hit);
+      });
+    }
+
+    function renderPoints(s) {
+      pointsGroup.replaceChildren();
+      const curve = curves[activeCurve];
+      curve.points.forEach((p, pointIndex) => {
+        const dot = el('circle', {
+          cx: xScale(p.x, s), cy: yScale(p.y, s), r: 8,
+          fill: curve.color, stroke: '#fff', 'stroke-width': 2,
+          tabindex: 0
+        });
+        dot.style.cursor = 'grab';
+        dot.addEventListener('pointerdown', event => {
+          dragging = { type: 'point', curveIndex: activeCurve, pointIndex };
+          dot.style.cursor = 'grabbing';
+        });
+        pointsGroup.append(dot);
+      });
+    }
+
+    function svgPointFromEvent(event) {
+      const pt = svg.createSVGPoint();
+      pt.x = event.clientX;
+      pt.y = event.clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    function updateDrag(event) {
+      if (!dragging) return;
+      const s = state();
+      const cursor = svgPointFromEvent(event);
+      const curve = curves[dragging.curveIndex];
+
+      if (dragging.type === 'point') {
+        curve.points[dragging.pointIndex].x = clamp(xValue(cursor.x, s), s.xMin, s.xMax);
+        curve.points[dragging.pointIndex].y = clamp(yValue(cursor.y, s), s.yMin, s.yMax);
+      }
+
+      if (dragging.type === 'curve') {
+        const nowX = xValue(cursor.x, s);
+        const nowY = yValue(cursor.y, s);
+        const dx = nowX - dragging.startX;
+        const dy = nowY - dragging.startY;
+        const radius = (s.xMax - s.xMin) * 0.5;
+        const strength = curve.warp || 1.6;
+        curve.points = dragging.original.map(p => {
+          const distance = Math.abs(p.x - dragging.startX);
+          const influence = Math.max(0, 1 - distance / radius);
+          const eased = influence * influence * (3 - 2 * influence);
+          return {
+            x: clamp(p.x + dx * eased * 0.45 * strength, s.xMin, s.xMax),
+            y: clamp(p.y + dy * eased * strength, s.yMin, s.yMax)
+          };
+        });
+      }
+
+      syncCurvePanel();
+      render();
+    }
+
+    function finishDrag() {
+      if (!dragging) return;
+      curves[dragging.curveIndex].points.sort((a, b) => a.x - b.x);
+      dragging = null;
+      syncCurvePanel();
+      render();
+    }
+
+    function renderLegend() {
+      legendGroup.replaceChildren();
+      const x = plot.x + plot.w - 150;
+      let y = plot.y + 25;
+      curves.forEach(curve => {
+        legendGroup.append(el('line', { x1: x, y1: y, x2: x + 34, y2: y, stroke: curve.color, 'stroke-width': curve.width, 'stroke-dasharray': dashArray(curve), 'stroke-linecap': 'round' }));
+        const text = el('text', { x: x + 44, y: y + 6, 'font-size': 16, fill: '#111827' });
+        text.textContent = curve.name;
+        legendGroup.append(text);
+        y += 25;
+      });
+    }
+
+    function render() {
+      const s = state();
+      clipRect.setAttribute('x', plot.x);
+      clipRect.setAttribute('y', plot.y);
+      clipRect.setAttribute('width', plot.w);
+      clipRect.setAttribute('height', plot.h);
+      renderGrid(s);
+      renderAxes(s);
+      renderCurves(s);
+      renderPoints(s);
+      renderLegend();
+      renderCurveList();
+
+      document.getElementById('titleText').textContent = inputs.title.value;
+      document.getElementById('titleText').setAttribute('x', 360);
+      document.getElementById('titleText').setAttribute('y', 26);
+      document.getElementById('xLabelText').textContent = inputs.xLabel.value;
+      document.getElementById('xLabelText').setAttribute('x', plot.x + plot.w / 2);
+      document.getElementById('xLabelText').setAttribute('y', 692);
+      const yLabel = document.getElementById('yLabelText');
+      yLabel.textContent = inputs.yLabel.value;
+      yLabel.setAttribute('x', 34);
+      yLabel.setAttribute('y', plot.y + plot.h / 2);
+      yLabel.setAttribute('transform', `rotate(-90 34 ${plot.y + plot.h / 2})`);
+    }
+
+    document.getElementById('addCurve').addEventListener('click', () => {
+      const index = curves.length + 1;
+      curves.push({
+        name: `Curve ${index}`,
+        color: ['#d92d20', '#039855', '#7a5af8', '#f79009'][curves.length % 4],
+        width: 4,
+        pattern: ['dotted', 'dashdot', 'solid', 'dashed'][curves.length % 4],
+        warp: 1.6,
+        style: 'smooth',
+        points: [
+          { x: num('xMin', 0), y: num('yMin', 0) },
+          { x: (num('xMin', 0) + num('xMax', 10)) / 2, y: (num('yMin', 0) + num('yMax', 10)) / 2 },
+          { x: num('xMax', 10), y: num('yMax', 10) }
+        ]
+      });
+      activeCurve = curves.length - 1;
+      syncCurvePanel();
+      render();
+    });
+
+    document.getElementById('removeCurve').addEventListener('click', () => {
+      if (curves.length === 1) return;
+      curves.splice(activeCurve, 1);
+      activeCurve = Math.max(0, activeCurve - 1);
+      syncCurvePanel();
+      render();
+    });
+
+    document.getElementById('addPoint').addEventListener('click', () => {
+      const s = state();
+      const midX = (s.xMin + s.xMax) / 2;
+      const midY = interpolateY(curves[activeCurve], midX, (s.yMin + s.yMax) / 2);
+      addPointAt(midX, midY);
+    });
+
+    document.getElementById('addManyPoints').addEventListener('click', () => {
+      addEvenPoints(Number(inputs.pointsToAdd.value) || 10);
+    });
+
+    document.getElementById('applyData').addEventListener('click', updateSelectedCurve);
+    ['curveName', 'curveStyle', 'linePattern', 'lineWidth', 'lineColor', 'warpStrength'].forEach(id => inputs[id].addEventListener('input', updateSelectedCurve));
+    ['title', 'xLabel', 'yLabel', 'xMin', 'xMax', 'yMin', 'yMax', 'majorGrid', 'minorDiv'].forEach(id => inputs[id].addEventListener('input', render));
+
+    svg.addEventListener('pointermove', updateDrag);
+    svg.addEventListener('pointerup', finishDrag);
+    svg.addEventListener('pointerleave', finishDrag);
+    svg.addEventListener('dblclick', event => {
+      const s = state();
+      const cursor = svgPointFromEvent(event);
+      const x = xValue(cursor.x, s);
+      const y = yValue(cursor.y, s);
+      if (x < s.xMin || x > s.xMax || y < s.yMin || y > s.yMax) return;
+      addPointAt(x, y);
+    });
+
+    document.getElementById('copySvg').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(new XMLSerializer().serializeToString(svg));
+    });
+
+    document.getElementById('downloadSvg').addEventListener('click', () => {
+      const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'editable-graph.svg';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+
+    syncCurvePanel();
+    render();
+  </script>
+</body>
+</html>
